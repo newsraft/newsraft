@@ -145,22 +145,14 @@ url_mark_handler(struct html_render *ctx, GumboVector *attrs)
 
 	line_string(ctx->line, index);
 
-	if (type != NULL || name != NULL) {
+	if (type || name) {
 		line_string(ctx->line, L", ");
-		if (type != NULL) {
-			struct wstring *w = convert_array_to_wstring(type, strlen(type));
-			if (w != NULL) {
-				line_string(ctx->line, w->ptr);
-				free_wstring(w);
-			}
+		if (type) {
+			line_array(ctx->line, type, strlen(type));
 		}
-		if (name != NULL) {
-			line_string(ctx->line, type == NULL ? L"\"" : L" \"");
-			struct wstring *w = convert_array_to_wstring(name, strlen(name));
-			if (w != NULL) {
-				line_string(ctx->line, w->ptr);
-				free_wstring(w);
-			}
+		if (name) {
+			line_string(ctx->line, type ? L" \"" : L"\"");
+			line_array(ctx->line, name, strlen(name));
 			line_char(ctx->line, L'"');
 		}
 	}
@@ -184,11 +176,7 @@ abbr_handler(struct html_render *ctx, GumboVector *attrs)
 	}
 	line_string(ctx->line, L"\u00A0"); // non-breaking space
 	line_char(ctx->line, L'(');
-	struct wstring *w = convert_array_to_wstring(title, title_len);
-	if (w != NULL) {
-		line_string(ctx->line, w->ptr);
-		free_wstring(w);
-	}
+	line_array(ctx->line, title, title_len);
 	line_char(ctx->line, L')');
 	ctx->abbrs = newsraft_realloc(ctx->abbrs, sizeof(struct string *) * (ctx->abbrs_len + 1));
 	ctx->abbrs[ctx->abbrs_len] = crtas(title, title_len);
@@ -585,9 +573,6 @@ static const struct html_element_renderer renderers[] = {
 	{GUMBO_TAG_TIME,       true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
 	{GUMBO_TAG_FONT,       true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
 	{GUMBO_TAG_BASEFONT,   true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
-	{GUMBO_TAG_THEAD,      true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
-	{GUMBO_TAG_TBODY,      true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
-	{GUMBO_TAG_TFOOT,      true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
 	{GUMBO_TAG_WBR,        true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
 	{GUMBO_TAG_NOSCRIPT,   true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
 	{GUMBO_TAG_DATA,       true,  0, 0, NULL, NULL, NULL,                  NULL,                TB_DEFAULT},
@@ -650,19 +635,11 @@ render_html(GumboNode *node, struct html_render *ctx)
 			ctx->line = origin;
 			ctx->in_table = false;
 		} else if (renderers[i].tag_id == GUMBO_TAG_UNKNOWN) {
-			struct wstring *tag = convert_array_to_wstring(node->v.element.original_tag.data, node->v.element.original_tag.length);
-			if (tag != NULL) {
-				line_string(ctx->line, tag->ptr);
-				free_wstring(tag);
-			}
+			line_array(ctx->line, node->v.element.original_tag.data, node->v.element.original_tag.length);
 			for (size_t j = 0; j < node->v.element.children.length; ++j) {
 				render_html(node->v.element.children.data[j], ctx);
 			}
-			tag = convert_array_to_wstring(node->v.element.original_end_tag.data, node->v.element.original_end_tag.length);
-			if (tag != NULL) {
-				line_string(ctx->line, tag->ptr);
-				free_wstring(tag);
-			}
+			line_array(ctx->line, node->v.element.original_end_tag.data, node->v.element.original_end_tag.length);
 		} else {
 			if (renderers[i].tag_id == GUMBO_TAG_UL || renderers[i].tag_id == GUMBO_TAG_OL) {
 				provide_newlines(ctx, ctx->list_depth == 0 ? 2 : 1, true);

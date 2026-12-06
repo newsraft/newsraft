@@ -27,11 +27,17 @@ register_signal_handlers(void)
 	return true;
 }
 
+bool
+is_suspend_signal_allowed(void)
+{
+	struct sigaction old = {0};
+	return sigaction(SIGTSTP, NULL, &old) == 0 && old.sa_handler != SIG_IGN;
+}
+
 void
 enable_suspend_signal_handler(void)
 {
-	struct sigaction old = {0};
-	if (sigaction(SIGTSTP, NULL, &old) == 0 && old.sa_handler != SIG_IGN) {
+	if (is_suspend_signal_allowed()) {
 		struct sigaction s = {0};
 		s.sa_handler = &tell_program_to_suspend;
 		s.sa_flags = SA_RESTART;
@@ -42,19 +48,11 @@ enable_suspend_signal_handler(void)
 void
 disable_suspend_signal_handler(void)
 {
-	struct sigaction old = {0};
-	if (sigaction(SIGTSTP, NULL, &old) == 0 && old.sa_handler != SIG_IGN) {
+	if (is_suspend_signal_allowed()) {
 		struct sigaction s = {0};
 		s.sa_handler = SIG_DFL;
 		sigaction(SIGTSTP, &s, NULL);
 	}
-}
-
-bool
-is_suspend_signal_allowed(void)
-{
-	struct sigaction old = {0};
-	return sigaction(SIGTSTP, NULL, &old) == 0 && old.sa_handler != SIG_IGN;
 }
 
 void

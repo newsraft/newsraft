@@ -4,23 +4,14 @@
 bool
 newsraft_json_parse(struct feed_update_state *data, const char *content, size_t content_size)
 {
-	sqlite3 *db;
-	if (sqlite3_open(":memory:", &db) != SQLITE_OK) {
-		str_appendf(data->new_errors, "JSON parser failed: %s\n", sqlite3_errmsg(db));
-		return false;
-	}
-	sqlite3_stmt *stmt;
+	sqlite3 *db = NULL;
+	sqlite3_stmt *stmt = NULL;
 	const char sql[] = "SELECT key, path, value FROM json_tree(?) WHERE type != 'object' AND type != 'array';";
-	if (sqlite3_prepare_v2(db, sql, sizeof(sql), &stmt, NULL) != SQLITE_OK) {
-		str_appendf(data->new_errors, "JSON parser failed: %s\n", sqlite3_errmsg(db));
-		sqlite3_close(db);
-		return false;
-	}
-	if (sqlite3_bind_text(stmt, 1, content, content_size, SQLITE_STATIC) != SQLITE_OK) {
-		str_appendf(data->new_errors, "JSON parser failed: %s\n", sqlite3_errmsg(db));
-		sqlite3_finalize(stmt);
-		sqlite3_close(db);
-		return false;
+	if (sqlite3_open(":memory:", &db) != SQLITE_OK
+		|| sqlite3_prepare_v2(db, sql, sizeof(sql), &stmt, NULL) != SQLITE_OK
+		|| sqlite3_bind_text(stmt, 1, content, content_size, SQLITE_STATIC) != SQLITE_OK)
+	{
+		goto error;
 	}
 
 	int64_t current_item_index = -1;
@@ -30,10 +21,7 @@ newsraft_json_parse(struct feed_update_state *data, const char *content, size_t 
 
 	for (int res = sqlite3_step(stmt); res != SQLITE_DONE; res = sqlite3_step(stmt)) {
 		if (res != SQLITE_ROW) {
-			str_appendf(data->new_errors, "JSON parser failed: %s\n", sqlite3_errmsg(db));
-			sqlite3_finalize(stmt);
-			sqlite3_close(db);
-			return false;
+			goto error;
 		}
 
 		const char *key = (const char *)sqlite3_column_text(stmt, 0);
@@ -152,4 +140,9 @@ newsraft_json_parse(struct feed_update_state *data, const char *content, size_t 
 	sqlite3_finalize(stmt);
 	sqlite3_close(db);
 	return true;
+error:
+	str_appendf(data->new_errors, "JSON parser failed: %s\n", sqlite3_errmsg(db));
+	sqlite3_finalize(stmt);
+	sqlite3_close(db);
+	return false;
 }

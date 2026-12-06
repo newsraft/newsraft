@@ -56,32 +56,31 @@ parse_json_data(struct feed_update_state *ctx, const char *data, size_t size, bo
 	return true;
 }
 
+static bool
+parse_feed_chunk(struct feed_update_state *ctx, const char *data, size_t size)
+{
+	for (size_t i = 0; i < size && !ctx->process_fn; ++i) {
+		if (data[i] == '<') {
+			INFO("The stream has \"<\" character in the beginning - engaging XML parser.");
+			if (!setup_xml_parser(ctx)) {
+				FAIL("Failed to setup XML parser!");
+				return false;
+			}
+			ctx->process_fn = parse_xml_data;
+		} else if (data[i] == '{') {
+			INFO("The stream has \"{\" character in the beginning - engaging JSON parser.");
+			ctx->process_fn = parse_json_data;
+		}
+	}
+	return !ctx->process_fn || ctx->process_fn(ctx, data, size, false);
+}
+
 static size_t
 parse_stream_callback(char *data, size_t length, size_t nmemb, void *userdata)
 {
-	struct feed_update_state *ctx = userdata;
 	const size_t real_size = length * nmemb;
-	if (!ctx->process_fn) {
-		for (size_t i = 0; i < real_size; ++i) {
-			if (data[i] == '<') {
-				INFO("The stream has \"<\" character in the beginning - engaging XML parser.");
-				if (setup_xml_parser(ctx) == false) {
-					FAIL("Failed to setup XML parser!");
-					return CURL_WRITEFUNC_ERROR;
-				}
-				ctx->process_fn = parse_xml_data;
-				break;
-			} else if (data[i] == '{') {
-				INFO("The stream has \"{\" character in the beginning - engaging JSON parser.");
-				ctx->process_fn = parse_json_data;
-				break;
-			}
-		}
-	}
-	if (ctx->process_fn) {
-		if (!ctx->process_fn(ctx, data, real_size, false)) {
-			return CURL_WRITEFUNC_ERROR;
-		}
+	if (!parse_feed_chunk(userdata, data, real_size)) {
+		return CURL_WRITEFUNC_ERROR;
 	}
 	return they_want_us_to_stop ? CURL_WRITEFUNC_ERROR : real_size;
 }

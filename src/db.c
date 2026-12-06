@@ -33,35 +33,18 @@ newsraft_regexp_cmp(sqlite3_context *ctx, int argc, sqlite3_value **argv)
 static bool
 db_make_sure_column_exists(const char *table, const char *column, const char *type)
 {
-	char query[100];
-	int len = snprintf(query, sizeof(query), "PRAGMA table_info(%s);", table);
-	if (len <= 0 || len >= (int)sizeof(query)) {
-		return false;
-	}
-	sqlite3_stmt *stmt = db_prepare(query, len + 1, NULL);
-	if (stmt == NULL) {
-		write_error("Failed to query table_info from the database: %s!\n", sqlite3_errmsg(db));
-		return false;
-	}
-	bool column_exists = false;
-	while (sqlite3_step(stmt) == SQLITE_ROW) {
-		const char *name = (const char *)sqlite3_column_text(stmt, 1);
-		if (strcmp(name, column) == 0) {
-			column_exists = true;
-			break;
-		}
-	}
-	sqlite3_finalize(stmt);
-	if (column_exists) {
+	if (sqlite3_table_column_metadata(db, NULL, table, column, NULL, NULL, NULL, NULL, NULL) == SQLITE_OK) {
 		INFO("Column %s (%s) already exists in %s table", column, type, table);
 		return true;
 	}
-	len = snprintf(query, sizeof(query), "ALTER TABLE %s ADD COLUMN %s %s;", table, column, type);
+	char query[100];
+	int len = snprintf(query, sizeof(query), "ALTER TABLE %s ADD COLUMN %s %s;", table, column, type);
 	if (len <= 0 || len >= (int)sizeof(query)) {
+		write_error("Failed to format ALTER TABLE statement to add column!\n");
 		return false;
 	}
 	char *errmsg = NULL;
-	if (sqlite3_exec(db, query, NULL, NULL, &errmsg) != SQLITE_OK || errmsg != NULL) {
+	if (sqlite3_exec(db, query, NULL, NULL, &errmsg) != SQLITE_OK || errmsg) {
 		write_error("Failed to add %s column to the %s table in database: %s!\n", column, table, errmsg);
 		sqlite3_free(errmsg);
 		return false;

@@ -108,19 +108,13 @@ str_vappendf(struct string *dest, const char *fmt, va_list args)
 	char dummy;
 	const int required_len = vsnprintf(&dummy, 0, fmt, args_copy);
 	va_end(args_copy);
-	if (required_len <= 0) {
-		return;
+	if (required_len > 0) {
+		make_string_fit_more(&dest, required_len);
+		if (vsnprintf(dest->ptr + dest->len, required_len + 1, fmt, args) == required_len) {
+			dest->len += required_len;
+		}
+		dest->ptr[dest->len] = '\0';
 	}
-
-	char *buf = newsraft_malloc(required_len + 1);
-	const int actual_len = vsnprintf(buf, required_len + 1, fmt, args);
-	if (actual_len != required_len) {
-		FAIL("vsnprintf() yielded invalid length!");
-		newsraft_free(buf);
-		return;
-	}
-	catas(dest, buf, actual_len);
-	newsraft_free(buf);
 }
 
 void
@@ -233,26 +227,17 @@ newsraft_simple_hash(struct string **dest, const char *src)
 struct string *
 newsraft_base64_encode(const uint8_t *data, size_t size)
 {
-	static const char base64_encoding_table[] = {
-		'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H',
-		'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P',
-		'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X',
-		'Y', 'Z', 'a', 'b', 'c', 'd', 'e', 'f',
-		'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n',
-		'o', 'p', 'q', 'r', 's', 't', 'u', 'v',
-		'w', 'x', 'y', 'z', '0', '1', '2', '3',
-		'4', '5', '6', '7', '8', '9', '+', '/',
-	};
+	static const char b64_enc_lut[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	struct string *out = crtes(size * 4);
 	for (size_t i = 0; i < size;) {
 		uint32_t octet_a = i < size ? data[i++] : 0;
 		uint32_t octet_b = i < size ? data[i++] : 0;
 		uint32_t octet_c = i < size ? data[i++] : 0;
 		uint32_t triple = (octet_a << 16) + (octet_b << 8) + octet_c;
-		catcs(out, base64_encoding_table[(triple >> 3 * 6) & 0x3F]);
-		catcs(out, base64_encoding_table[(triple >> 2 * 6) & 0x3F]);
-		catcs(out, base64_encoding_table[(triple >> 1 * 6) & 0x3F]);
-		catcs(out, base64_encoding_table[(triple >> 0 * 6) & 0x3F]);
+		catcs(out, b64_enc_lut[(triple >> 3 * 6) & 0x3F]);
+		catcs(out, b64_enc_lut[(triple >> 2 * 6) & 0x3F]);
+		catcs(out, b64_enc_lut[(triple >> 1 * 6) & 0x3F]);
+		catcs(out, b64_enc_lut[(triple >> 0 * 6) & 0x3F]);
 	}
 	switch (size % 3) {
 		case 1: if (out->len >= 2) out->ptr[out->len - 2] = '='; // fall through

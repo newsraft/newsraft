@@ -21,6 +21,7 @@ void render_text_html(struct line *line, const struct wstring *source, struct li
 
 bool line_char(struct line *line, wchar_t c);
 bool line_string(struct line *line, const wchar_t *str);
+void line_array(struct line *line, const char *arr, size_t len);
 void line_style(struct line *line, newsraft_video_t attrs);
 void line_unstyle(struct line *line);
 #endif // RENDER_DATA_H

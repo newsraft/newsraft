@@ -168,6 +168,16 @@ line_string(struct line *line, const wchar_t *str)
 	return status;
 }
 
+void
+line_array(struct line *line, const char *arr, size_t len)
+{
+	struct wstring *w = convert_array_to_wstring(arr, len);
+	if (w) {
+		line_string(line, w->ptr);
+		free_wstring(w);
+	}
+}
+
 static inline void
 line_style_update(struct line *line)
 {

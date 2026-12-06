@@ -123,39 +123,25 @@ get_db_path(void)
 	// If we got to this point then database file does not exist.
 	// We have to create a new one!
 
-	char *xdg_data_home_var = getenv("XDG_DATA_HOME");
-	char *home_var = getenv("HOME");
+	static const char *const xdg_dirs[] = {"", "/newsraft", NULL};
+	static const char *const home_dirs[] = {"", "/.local", "/.local/share", "/.local/share/newsraft", NULL};
+	const char *xdg = getenv("XDG_DATA_HOME");
+	const char *base = xdg && *xdg ? xdg : getenv("HOME");
+	const char *const *dirs = base == xdg ? xdg_dirs : home_dirs;
 
-	if (xdg_data_home_var && strlen(xdg_data_home_var) > 0) {
-		snprintf(db_file_path, PATH_MAX, "%s", xdg_data_home_var);
-		mkdir(db_file_path, 0777);
-		snprintf(db_file_path, PATH_MAX, "%s/newsraft", xdg_data_home_var);
-		mkdir(db_file_path, 0777);
+	if (base && *base) {
+		for (; *dirs != NULL; ++dirs) {
+			snprintf(db_file_path, PATH_MAX, "%s%s", base, *dirs);
+			mkdir(db_file_path, 0777);
+		}
 		DIR *d = opendir(db_file_path);
 		if (d != NULL) {
 			closedir(d);
-			snprintf(db_file_path, PATH_MAX, "%s/newsraft/newsraft.sqlite3", xdg_data_home_var);
-			return db_file_path; // 1
-		} else {
-			write_error("Failed to create \"%s\" directory!\n", db_file_path);
+			size_t len = strlen(db_file_path);
+			snprintf(db_file_path + len, PATH_MAX - len, "/newsraft.sqlite3");
+			return db_file_path;
 		}
-	} else if (home_var && strlen(home_var) > 0) {
-		snprintf(db_file_path, PATH_MAX, "%s", home_var);
-		mkdir(db_file_path, 0777);
-		snprintf(db_file_path, PATH_MAX, "%s/.local", home_var);
-		mkdir(db_file_path, 0777);
-		snprintf(db_file_path, PATH_MAX, "%s/.local/share", home_var);
-		mkdir(db_file_path, 0777);
-		snprintf(db_file_path, PATH_MAX, "%s/.local/share/newsraft", home_var);
-		mkdir(db_file_path, 0777);
-		DIR *d = opendir(db_file_path);
-		if (d != NULL) {
-			closedir(d);
-			snprintf(db_file_path, PATH_MAX, "%s/.local/share/newsraft/newsraft.sqlite3", home_var);
-			return db_file_path; // 2
-		} else {
-			write_error("Failed to create \"%s\" directory!\n", db_file_path);
-		}
+		write_error("Failed to create \"%s\" directory!\n", db_file_path);
 	} else {
 		write_error("Neither XDG_DATA_HOME nor HOME environment variables are set!\n");
 	}

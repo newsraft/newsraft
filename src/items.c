@@ -62,20 +62,19 @@ generate_items_search_condition(struct feed_entry **feeds, size_t feeds_count)
 	if (feeds_count == 0) {
 		return NULL;
 	}
+	const struct string *global_rule = get_cfg_string(NULL, CFG_ITEM_RULE);
 	struct string *cond = crtas("(", 1);
 	for (size_t i = 0; i < feeds_count; ++i) {
-		if (i > 0) {
-			catas(cond, " OR ", 4);
-		}
-		catas(cond, "feed_url=?", 10);
 		const struct string *rule = get_cfg_string(&feeds[i]->cfg, CFG_ITEM_RULE);
-		if (!STRING_IS_EMPTY(rule)) {
-			catas(cond, " AND (", 6);
-			catss(cond, rule);
-			catcs(cond, ')');
+		str_appendf(cond, "%sfeed_url=?", i > 0 ? " OR " : "");
+		if (rule != global_rule && !STRING_IS_EMPTY(rule)) { // Feed has its own rule
+			str_appendf(cond, " AND (%s)", rule->ptr);
 		}
 	}
 	catcs(cond, ')');
+	if (!STRING_IS_EMPTY(global_rule)) {
+		str_appendf(cond, " AND (%s)", global_rule->ptr);
+	}
 	return cond;
 }
 

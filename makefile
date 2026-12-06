@@ -1,5 +1,5 @@
 .POSIX:
-.PHONY: all install install-newsraft install-man install-icon install-desktop install-examples uninstall uninstall-newsraft uninstall-man uninstall-icon uninstall-desktop uninstall-examples man html clean check gperf cppcheck clang-tidy
+.PHONY: all clean install install-newsraft install-man install-icon install-desktop install-examples uninstall uninstall-newsraft uninstall-man uninstall-icon uninstall-desktop uninstall-examples check gperf man html sloc cppcheck clang-tidy
 
 CC            = cc
 CFLAGS        = -Wall -Wextra -Werror=implicit-function-declaration -O3
@@ -28,6 +28,9 @@ DESKTOPDIR    = $(PREFIX)/share/applications
 EXAMPLES_DIR  = $(PREFIX)/share/newsraft/examples
 
 all: newsraft
+
+clean:
+	rm -rf newsraft newsraft-test newsraft-test-log newsraft-test-feeds libnewsraft.so flog vlog
 
 install: install-newsraft install-man install-icon install-desktop install-examples
 
@@ -78,6 +81,9 @@ libnewsraft.so:
 test-program:
 	$(CC) -std=c99 $(CFLAGS) $(AUXCFLAGS) $(FEATURECFLAGS) -Isrc -o newsraft-test tests/main.c $(TEST_FILE) -L. -lnewsraft $(SQLITE_LIBS)
 
+check:
+	./tests/run-check.sh
+
 gperf:
 	gperf -m 1000 -I -t -F ,0,NULL,NULL < src/parse_xml/gperf-data.in > src/parse_xml/gperf-data.c
 
@@ -88,11 +94,8 @@ html:
 	mandoc -T html ./doc/newsraft.1 > doc/newsraft.html
 	sed -i 's/<body>/<body style="color: #BBB; background: #111; width: 100vmin; margin-left: auto; margin-right: auto;">/' doc/newsraft.html
 
-check:
-	./tests/run-check.sh
-
-clean:
-	rm -rf newsraft newsraft-test newsraft-test-log newsraft-test-feeds libnewsraft.so flog vlog
+sloc:
+	find src -name '*.[ch]' -exec awk NF {} + | wc -l
 
 cppcheck:
 	find src -name "*.c" -exec cppcheck -q --enable=warning,performance,portability '{}' ';'

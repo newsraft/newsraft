@@ -93,13 +93,13 @@ This is how SLOC is calculated. As you can see, Newsraft is more than 3 times sm
 
 ```
 ~/src/newsraft > git show -s --pretty=format:"%H %ad"
-98bb84ce6913052b3ff0c8e745d2e0770c170806 Thu Oct 1 11:46:13 2026 +0300
-~/src/newsraft > find src -regex ".*\.\(c\|h\)" -exec awk NF {} + | wc -l
-12713
+f96f9988832a160f1225d6c37a78c86db6de6017 Sun Dec 6 20:00:31 2026 +0300
+~/src/newsraft > find src -name '*.[ch]' -exec awk NF {} + | wc -l
+12626
 ```
 ```
 ~/src/newsboat > git show -s --pretty=format:"%H %ad"
-c0fe1be02da0ecfa843ded35c3965f67875a2d39 Sat Sep 26 18:38:54 2026 +0300
+86052051b837f404e2674ddeb2004168532d2a08 Sat Dec 5 16:35:08 2026 +0100
 ~/src/newsboat > find src rust rss filter include newsboat.cpp podboat.cpp config.h -regex ".*\.\(cpp\|h\|rs\)" -exec awk NF {} + | wc -l
-46018
+46068
 ```

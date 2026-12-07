@@ -101,32 +101,31 @@ mark_item_important(struct menu_state *ctx, size_t view_sel, bool status)
 }
 
 static void
-mark_all_items_read(struct menu_state *ctx, bool status, int64_t selected_rowid)
+mark_all_items_read(struct menu_state *ctx, bool status)
 {
 	pthread_mutex_lock(&interface_lock);
+	obtain_items_at_least_up_to_the_given_index(ctx->items, SIZE_MAX);
 	if (ctx->flags & MENU_IS_SEARCH) {
-		obtain_items_at_least_up_to_the_given_index(ctx->items, SIZE_MAX);
 		for (size_t i = 0; i < ctx->items->len; ++i) {
 			if (db_mark_item_read(ctx->items->ptr[i].rowid, status)) {
 				ctx->items->ptr[i].is_unread = !status;
 			}
 		}
-		pthread_mutex_unlock(&interface_lock);
-		expose_all_visible_entries_of_the_list_menu();
 	} else {
-		// Use intermediate variables to avoid race condition
-		struct feed_entry **items_feeds = ctx->items->feeds;
-		size_t items_feeds_count = ctx->items->feeds_count;
-		pthread_mutex_unlock(&interface_lock);
-		mark_feeds_read(items_feeds, items_feeds_count, status);
-		update_menu_item_list(ctx, selected_rowid);
+		if (mark_feeds_read_unprotected(ctx->items->feeds, ctx->items->feeds_count, status)) {
+			for (size_t i = 0; i < ctx->items->len; ++i) {
+				ctx->items->ptr[i].is_unread = !status;
+			}
+		}
 	}
+	expose_all_visible_entries_of_the_list_menu_unprotected();
+	pthread_mutex_unlock(&interface_lock);
 }
 
 static void
 items_refresh(struct menu_state *m)
 {
-	update_menu_item_list(m, m->items->ptr[m->view_sel].rowid);
+	update_menu_item_list(m, m->items->ptr[m->view_sel].rowid, false);
 }
 
 static void
@@ -150,7 +149,7 @@ items_menu_loop(struct menu_state *m)
 	m->entry_format = get_cfg_wstring(NULL, m->flags & MENU_IS_EXPLORE ? CFG_MENU_EXPLORE_ITEM_ENTRY_FORMAT : CFG_MENU_ITEM_ENTRY_FORMAT);
 	raise_menu_age();
 	if (!m->is_initialized) {
-		if (!update_menu_item_list(m, NO_PARTICULAR_ROWID_IS_ELIGIBLE_FOR_FOCUS)) {
+		if (!update_menu_item_list(m, NO_PARTICULAR_ROWID_IS_ELIGIBLE_FOR_FOCUS, true)) {
 			return menu_close(); // Error displayed by update_menu_item_list()
 		}
 	}
@@ -166,8 +165,8 @@ items_menu_loop(struct menu_state *m)
 			case INPUT_MARK_READ:         mark_item_read(m, m->view_sel, true);                                          break;
 			case INPUT_MARK_UNREAD:       mark_item_read(m, m->view_sel, false);                                         break;
 			case INPUT_TOGGLE_READ:       mark_item_read(m, m->view_sel, m->items->ptr[m->view_sel].is_unread);          break;
-			case INPUT_MARK_READ_ALL:     mark_all_items_read(m, true, m->items->ptr[m->view_sel].rowid);                break;
-			case INPUT_MARK_UNREAD_ALL:   mark_all_items_read(m, false, m->items->ptr[m->view_sel].rowid);               break;
+			case INPUT_MARK_READ_ALL:     mark_all_items_read(m, true);                                                  break;
+			case INPUT_MARK_UNREAD_ALL:   mark_all_items_read(m, false);                                                 break;
 			case INPUT_MARK_IMPORTANT:    mark_item_important(m, m->view_sel, true);                                     break;
 			case INPUT_MARK_UNIMPORTANT:  mark_item_important(m, m->view_sel, false);                                    break;
 			case INPUT_TOGGLE_IMPORTANT:  mark_item_important(m, m->view_sel, !m->items->ptr[m->view_sel].is_important); break;
@@ -193,7 +192,7 @@ items_menu_loop(struct menu_state *m)
 			case INPUT_TOGGLE_READ_MENU:
 			case INPUT_TOGGLE_READ_ITEMS: {
 				hide_read_items = !hide_read_items;
-				update_menu_item_list(m, m->items->ptr[m->view_sel].rowid);
+				update_menu_item_list(m, m->items->ptr[m->view_sel].rowid, true);
 				break;
 			}
 			case INPUT_GOTO_FEED:

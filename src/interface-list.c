@@ -102,14 +102,6 @@ expose_all_visible_entries_of_the_list_menu_unprotected(void)
 	update_status_window_content_unprotected();
 }
 
-void
-expose_all_visible_entries_of_the_list_menu(void)
-{
-	pthread_mutex_lock(&interface_lock);
-	expose_all_visible_entries_of_the_list_menu_unprotected();
-	pthread_mutex_unlock(&interface_lock);
-}
-
 static void
 adjust_view_range_unprotected(void)
 {
@@ -451,6 +443,7 @@ menu_setup(struct menu_state *(*run)(struct menu_state *), const struct string *
 {
 	pthread_mutex_lock(&interface_lock);
 	update_unread_items_count_of_last_menu();
+	refresh_sections_statistics_about_underlying_feeds_unprotected();
 	struct menu_state *new = newsraft_calloc(1, sizeof(*new));
 	new->run             = run;
 	new->feeds_full      = feeds;
@@ -482,6 +475,7 @@ menu_close(void)
 {
 	pthread_mutex_lock(&interface_lock);
 	update_unread_items_count_of_last_menu();
+	refresh_sections_statistics_about_underlying_feeds_unprotected();
 	struct menu_state *next_menu = NULL;
 	for (struct menu_state *i = menus; i != NULL; i = i->prev) {
 		if (i->is_deleted == false) {
@@ -560,10 +554,16 @@ write_menu_path_string(struct string *names, struct menu_state *m)
 }
 
 void
+raise_menu_age_unprotected(void)
+{
+	menu_age += 1;
+	yield_control_to_menu();
+}
+
+void
 raise_menu_age(void)
 {
 	pthread_mutex_lock(&interface_lock);
-	menu_age += 1;
-	yield_control_to_menu();
+	raise_menu_age_unprotected();
 	pthread_mutex_unlock(&interface_lock);
 }

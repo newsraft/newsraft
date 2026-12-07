@@ -380,14 +380,15 @@ struct config_context {
 // See "sections.c" file for implementation.
 int64_t make_sure_section_exists(const struct string *section_name);
 struct feed_entry *copy_feed_to_section(const struct feed_entry *feed_data, int64_t section_index);
-void refresh_sections_statistics_about_underlying_feeds(void);
+void refresh_sections_statistics_about_underlying_feeds_unprotected(void);
 bool purge_abandoned_feeds(void);
 struct menu_state *sections_menu_loop(struct menu_state *m);
 void free_sections(void);
 bool start_updating_all_feeds_and_wait_finish(void);
 bool print_unread_items_count(void);
 void process_auto_updating_feeds(void);
-void mark_feeds_read(struct feed_entry **feeds, size_t feeds_count, bool status);
+bool mark_feeds_read_unprotected(struct feed_entry **feeds, size_t feeds_count, bool status);
+bool mark_feeds_read(struct feed_entry **feeds, size_t feeds_count, bool status);
 struct feed_entry **get_all_feeds(size_t *feeds_count);
 char *get_section_name(size_t section_index);
 
@@ -404,7 +405,6 @@ void free_list_menu(void);
 void list_menu_writer(size_t index, WINDOW *w);
 void expose_entry_of_the_list_menu(size_t index);
 void expose_all_visible_entries_of_the_list_menu_unprotected(void);
-void expose_all_visible_entries_of_the_list_menu(void);
 void redraw_list_menu_unprotected(void);
 void reset_list_menu_unprotected(void);
 struct config_color get_list_entry_color(struct config_context **cfg, config_entry_id id, config_entry_id selected_id, bool is_selected);
@@ -417,6 +417,7 @@ struct menu_state *menu_close(void);
 void menu_start(struct menu_state *m);
 bool menu_read(struct input_binding *ctx, input_id *cmd, uint32_t *count, const struct wstring **p_arg);
 void write_menu_path_string(struct string *names, struct menu_state *m);
+void raise_menu_age_unprotected(void);
 void raise_menu_age(void);
 
 // See "interface-list-pager.c" file for implementation.
@@ -439,7 +440,7 @@ bool important_item_condition(struct menu_state *ctx, size_t index);
 struct menu_state *items_menu_loop(struct menu_state *dest);
 
 // See "items-list.c" file for implementation.
-bool update_menu_item_list(struct menu_state *ctx, int64_t selected_rowid);
+bool update_menu_item_list(struct menu_state *ctx, int64_t selected_rowid, bool report_empty);
 void obtain_items_at_least_up_to_the_given_index(struct items_list *items, size_t index);
 void change_items_list_sorting(struct menu_state *ctx, input_id cmd, int64_t selected_rowid);
 void free_items_list(struct items_list *items);

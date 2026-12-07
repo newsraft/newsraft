@@ -170,7 +170,7 @@ obtain_items_at_least_up_to_the_given_index(struct items_list *items, size_t ind
 }
 
 bool
-update_menu_item_list(struct menu_state *ctx, int64_t selected_rowid)
+update_menu_item_list(struct menu_state *ctx, int64_t selected_rowid, bool report_empty)
 {
 	INFO("Updating menu's items list.");
 
@@ -211,14 +211,16 @@ update_menu_item_list(struct menu_state *ctx, int64_t selected_rowid)
 	);
 
 	if (new_items->len < 1) {
-		if (search_token_iter > 0) {
-			info_status("No items found. Search query didn't get any matches!");
-		} else if (!STRING_IS_EMPTY(new_items->find_filter)) {
-			info_status("No items found. Find query didn't get any matches!");
-		} else if (hide_read_items && db_count_items(new_items->feeds, new_items->feeds_count, false) > 0) {
-			info_status("No unread items found. Use toggle-read-items to enable read items.");
-		} else {
-			fail_status("No items found. Make sure this feed is updated!");
+		if (report_empty) {
+			if (search_token_iter > 0) {
+				info_status("No items found. Search query didn't get any matches!");
+			} else if (!STRING_IS_EMPTY(new_items->find_filter)) {
+				info_status("No items found. Find query didn't get any matches!");
+			} else if (hide_read_items && db_count_items(new_items->feeds, new_items->feeds_count, false) > 0) {
+				info_status("No unread items found. Use toggle-read-items to enable read items.");
+			} else {
+				fail_status("No items found. Make sure this feed is updated!");
+			}
 		}
 		goto error;
 	}
@@ -247,6 +249,6 @@ void
 change_items_list_sorting(struct menu_state *ctx, input_id cmd, int64_t selected_rowid)
 {
 	ctx->items->sorting = get_next_sorting_method(ctx->items->sorting, cmd);
-	update_menu_item_list(ctx, selected_rowid);
+	update_menu_item_list(ctx, selected_rowid, true);
 	info_status(get_sorting_message(ctx->items->sorting), "items");
 }

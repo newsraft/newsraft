@@ -124,12 +124,12 @@ inserter_worker(void *dummy)
 			}
 		}
 
-		pthread_mutex_unlock(&interface_lock);
-
-		if (ui_is_running() && need_redraw == true) {
-			refresh_sections_statistics_about_underlying_feeds();
-			expose_all_visible_entries_of_the_list_menu();
+		if (ui_is_running() && need_redraw) {
+			refresh_sections_statistics_about_underlying_feeds_unprotected();
+			expose_all_visible_entries_of_the_list_menu_unprotected();
 		}
+
+		pthread_mutex_unlock(&interface_lock);
 
 		target->is_finished = true;
 		queue_examine();

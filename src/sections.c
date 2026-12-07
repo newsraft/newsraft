@@ -89,17 +89,28 @@ get_section_name(size_t section_index)
 	return sections[section_index].name->ptr;
 }
 
-void
+bool
+mark_feeds_read_unprotected(struct feed_entry **feeds, size_t feeds_count, bool status)
+{
+	if (!db_change_unread_status_of_all_items_in_feeds(feeds, feeds_count, !status)) {
+		return false;
+	}
+	for (size_t i = 0; i < feeds_count; ++i) {
+		feeds[i]->unread_count = db_count_items(&feeds[i], 1, true);
+	}
+	refresh_sections_statistics_about_underlying_feeds_unprotected();
+	expose_all_visible_entries_of_the_list_menu_unprotected();
+	raise_menu_age_unprotected();
+	return true;
+}
+
+bool
 mark_feeds_read(struct feed_entry **feeds, size_t feeds_count, bool status)
 {
-	if (db_change_unread_status_of_all_items_in_feeds(feeds, feeds_count, !status) == true) {
-		for (size_t i = 0; i < feeds_count; ++i) {
-			feeds[i]->unread_count = db_count_items(&feeds[i], 1, true);
-		}
-		refresh_sections_statistics_about_underlying_feeds();
-		expose_all_visible_entries_of_the_list_menu();
-		raise_menu_age();
-	}
+	pthread_mutex_lock(&interface_lock);
+	bool res = mark_feeds_read_unprotected(feeds, feeds_count, status);
+	pthread_mutex_unlock(&interface_lock);
+	return res;
 }
 
 int64_t
@@ -184,9 +195,8 @@ copy_feed_to_section(const struct feed_entry *feed_data, int64_t section_index)
 }
 
 void
-refresh_sections_statistics_about_underlying_feeds(void)
+refresh_sections_statistics_about_underlying_feeds_unprotected(void)
 {
-	pthread_mutex_lock(&interface_lock);
 	for (size_t i = 0; i < sections_count; ++i) {
 		bool has_errors = false;
 		sections[i].unread_count = 0;
@@ -198,7 +208,6 @@ refresh_sections_statistics_about_underlying_feeds(void)
 		}
 		sections[i].has_errors = has_errors;
 	}
-	pthread_mutex_unlock(&interface_lock);
 }
 
 bool
@@ -322,12 +331,12 @@ sort_sections(sorting_method_t method, bool we_are_already_in_sections_menu)
 		case SORT_BY_INITIAL_ASC:  qsort(sections_view, get_sections_view_len(), sizeof(struct feed_section *), &compare_sections_initial);  break;
 		case SORT_BY_ALPHABET_ASC: qsort(sections_view, get_sections_view_len(), sizeof(struct feed_section *), &compare_sections_alphabet); break;
 	}
+	if (we_are_already_in_sections_menu) {
+		expose_all_visible_entries_of_the_list_menu_unprotected();
+	}
 	pthread_mutex_unlock(&interface_lock);
-	if (we_are_already_in_sections_menu == true) {
-		expose_all_visible_entries_of_the_list_menu();
-		if (need_status_message) {
-			info_status(get_sorting_message(sections_sort), "sections");
-		}
+	if (we_are_already_in_sections_menu && need_status_message) {
+		info_status(get_sorting_message(sections_sort), "sections");
 	}
 }
 
@@ -357,7 +366,6 @@ sections_menu_loop(struct menu_state *m)
 			return menu_setup(&feeds_menu_loop, NULL, sections[0].feeds, sections[0].feeds_count, MENU_SWALLOW, NULL);
 		}
 	}
-	refresh_sections_statistics_about_underlying_feeds();
 	if (!m->is_initialized) {
 		sort_sections(get_sorting_id(get_cfg_string(NULL, CFG_MENU_SECTION_SORTING)->ptr), false);
 	}

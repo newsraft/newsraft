@@ -238,34 +238,96 @@ db_stop(void)
 	sqlite3_close(db);
 }
 
+static void
+db_process_stmt_format(struct string *sql, sqlite3_stmt *stmt, const char *fmt, va_list args)
+{
+	for (int pos = 0; *fmt != '\0'; ++fmt) {
+		if (*fmt != '%') {
+			if (sql) {
+				catcs(sql, *fmt);
+			}
+		} else if (*++fmt == 's') {
+			const char *text = va_arg(args, const char *);
+			if (sql) {
+				catas(sql, text, strlen(text));
+			}
+		} else if (*fmt == 'F') {
+			struct feed_entry **feeds = va_arg(args, struct feed_entry **);
+			size_t count = va_arg(args, size_t);
+			for (size_t i = 0; i < count; ++i) {
+				if (sql) {
+					str_appendf(sql, "%s?", i > 0 ? "," : "");
+				}
+				if (stmt) {
+					db_bind_feed_url(stmt, ++pos, feeds[i]->url);
+				}
+			}
+		} else {
+			int64_t num = *fmt == 'd' ? va_arg(args, int) : *fmt == 'l' ? va_arg(args, int64_t) : 0;
+			const struct string *str = *fmt == 'S' || *fmt == 'U' ? va_arg(args, const struct string *) : NULL;
+			if (sql) {
+				catcs(sql, '?');
+			}
+			if (stmt && *fmt == 'S') {
+				db_bind_string(stmt, ++pos, str);
+			}
+			if (stmt && *fmt == 'U') {
+				db_bind_feed_url(stmt, ++pos, str);
+			}
+			if (stmt && (*fmt == 'd' || *fmt == 'l')) {
+				sqlite3_bind_int64(stmt, ++pos, num);
+			}
+		}
+	}
+}
+
+// Prepares a statement from the format string, where %s (const char *) is pasted
+// as is and other directives become placeholders with the values bound to them:
+// %d (int), %l (int64_t), %S (struct string *), %U (struct string * of feed URL),
+// %F (struct feed_entry **, size_t) is a comma-separated list of URLs of feeds.
+// Plain ? placeholders are bound by the caller, they must go after directives.
 sqlite3_stmt *
-db_prepare(const char *statement, int size, const char **p_error)
+db_stmt(const char **p_error, const char *fmt, ...)
 {
 	sqlite3_stmt *stmt = NULL;
+	struct string *statement = crtes(200);
+	va_list args;
+	va_start(args, fmt);
+	db_process_stmt_format(statement, NULL, fmt, args);
+	va_end(args);
 	// Last argument to sqlite3_prepare_v2() is a pointer to unused portion of
 	// statement (sqlite3_prepare_v2() will prepare only first command from the
 	// statement). But given that we always pass one command in the statement,
 	// this parameter is practically useless.
-	int status = sqlite3_prepare_v2(db, statement, size, &stmt, NULL);
+	int status = sqlite3_prepare_v2(db, statement->ptr, statement->len + 1, &stmt, NULL);
 	if (status != SQLITE_OK) {
 		// We don't use sqlite3_errmsg() here because it's not thread-safe.
 		const char *error = sqlite3_errstr(status);
 		error = error ? error : "unknown error";
-		FAIL("Failed to prepare statement, %s: %s", error, statement);
+		FAIL("Failed to prepare statement, %s: %s", error, statement->ptr);
 		if (p_error) {
 			*p_error = error;
 		}
-		return NULL;
+	} else {
+		INFO("Prepared statement: %s", statement->ptr);
+		va_start(args, fmt);
+		db_process_stmt_format(NULL, stmt, fmt, args);
+		va_end(args);
 	}
-	INFO("Prepared statement: %s", statement);
+	free_string(statement);
 	return stmt;
 }
 
-const char *
-db_error_string(void)
+bool
+db_run(sqlite3_stmt *stmt)
 {
-	// FIXME: sqlite3_errmsg() is not thread-safe
-	return sqlite3_errmsg(db);
+	bool status = stmt && sqlite3_step(stmt) == SQLITE_DONE;
+	if (stmt && !status) {
+		// FIXME: sqlite3_errmsg() is not thread-safe
+		FAIL("Failed to run statement, %s: %s", sqlite3_errmsg(db), sqlite3_sql(stmt));
+	}
+	sqlite3_finalize(stmt);
+	return status;
 }
 
 int
@@ -302,17 +364,12 @@ db_bind_feed_url(sqlite3_stmt *stmt, int pos, const struct string *str)
 }
 
 int64_t
-db_get_date_from_feeds_table(const struct string *url, const char *column, size_t column_len)
+db_get_date_from_feeds_table(const struct string *url, const char *column)
 {
-	char query[100] = {0}; // longest column name (25) + rest of query (35) + terminator (1) < 100
-	memcpy(query, "SELECT ", 7);
-	memcpy(query + 7, column, column_len);
-	memcpy(query + 7 + column_len, " FROM feeds WHERE feed_url=?", 29);
-	sqlite3_stmt *res = db_prepare(query, 7 + column_len + 29, NULL);
-	if (res == NULL) {
+	sqlite3_stmt *res = db_stmt(NULL, "SELECT %s FROM feeds WHERE feed_url=%U", column, url);
+	if (!res) {
 		return -1;
 	}
-	db_bind_feed_url(res, 1, url);
 	int64_t date = sqlite3_step(res) == SQLITE_ROW ? sqlite3_column_int64(res, 0) : 0;
 	sqlite3_finalize(res);
 	INFO("%s of %s is %" PRId64, column, url->ptr, date);
@@ -320,49 +377,21 @@ db_get_date_from_feeds_table(const struct string *url, const char *column, size_
 }
 
 struct string *
-db_get_string_from_feed_table(const struct string *url, const char *column, size_t column_len)
+db_get_string_from_feed_table(const struct string *url, const char *column)
 {
-	char query[100] = {0};
-	memcpy(query, "SELECT ", 7);
-	memcpy(query + 7, column, column_len);
-	memcpy(query + 7 + column_len, " FROM feeds WHERE feed_url=?", 29);
-	sqlite3_stmt *res = db_prepare(query, 7 + column_len + 29, NULL);
-	if (res != NULL) {
-		db_bind_feed_url(res, 1, url);
-		if (sqlite3_step(res) == SQLITE_ROW) {
-			const char *str_ptr = (char *)sqlite3_column_text(res, 0);
-			if (str_ptr != NULL) {
-				size_t str_len = strlen(str_ptr);
-				if (str_len > 0) {
-					struct string *str = crtas(str_ptr, str_len);
-					sqlite3_finalize(res);
-					return str;
-				}
-			}
-		}
-		sqlite3_finalize(res);
-	}
-	return NULL;
+	sqlite3_stmt *r = db_stmt(NULL, "SELECT %s FROM feeds WHERE feed_url=%U", column, url);
+	const char *s = r && sqlite3_step(r) == SQLITE_ROW ? (char *)sqlite3_column_text(r, 0) : NULL;
+	struct string *str = s && *s ? crtas(s, strlen(s)) : NULL;
+	sqlite3_finalize(r);
+	return str;
 }
 
 void
 db_update_feed_int64(const struct string *url, const char *column_name, int64_t value, bool only_positive)
 {
 	if (only_positive == false || value > 0) {
-		char query[100] = {0};
-		strcpy(query, "UPDATE feeds SET ");
-		strcat(query, column_name);
-		strcat(query, "=? WHERE feed_url=?");
 		INFO("Setting %s of %s to %" PRId64, column_name, url->ptr, value);
-		sqlite3_stmt *res = db_prepare(query, strlen(query) + 1, NULL);
-		if (res != NULL) {
-			sqlite3_bind_int64(res, 1, value);
-			db_bind_feed_url(res, 2, url);
-			if (sqlite3_step(res) != SQLITE_DONE) {
-				FAIL("Failed to update %s!", column_name);
-			}
-			sqlite3_finalize(res);
-		}
+		db_run(db_stmt(NULL, "UPDATE feeds SET %s=%l WHERE feed_url=%U", column_name, value, url));
 	}
 }
 
@@ -370,20 +399,8 @@ void
 db_update_feed_string(const struct string *url, const char *column_name, const struct string *value, bool only_nonempty)
 {
 	if (only_nonempty == false || (value != NULL && value->len > 0)) {
-		char query[100] = {0};
-		strcpy(query, "UPDATE feeds SET ");
-		strcat(query, column_name);
-		strcat(query, "=? WHERE feed_url=?");
 		INFO("Setting %s of %s to %s", column_name, url->ptr, value->ptr);
-		sqlite3_stmt *res = db_prepare(query, strlen(query) + 1, NULL);
-		if (res != NULL) {
-			db_bind_string(res, 1, value);
-			db_bind_feed_url(res, 2, url);
-			if (sqlite3_step(res) != SQLITE_DONE) {
-				FAIL("Failed to update %s!", column_name);
-			}
-			sqlite3_finalize(res);
-		}
+		db_run(db_stmt(NULL, "UPDATE feeds SET %s=%S WHERE feed_url=%U", column_name, value, url));
 	}
 }
 
@@ -423,7 +440,7 @@ db_perform_user_edit(const struct wstring *fmt, struct feed_entry **feeds, size_
 		return;
 	}
 	const char *error = "";
-	sqlite3_stmt *stmt = db_prepare(query->ptr, query->len + 1, &error);
+	sqlite3_stmt *stmt = db_stmt(&error, "%s", query->ptr);
 	if (stmt == NULL) {
 		fail_status("%s: %ls", error, fmt->ptr);
 		free_string(query);

@@ -50,22 +50,6 @@ typedef int newsraft_video_t;
 typedef struct WINDOW WINDOW;
 
 enum {
-	FEED_COLUMN_FEED_URL,
-	FEED_COLUMN_TITLE,
-	FEED_COLUMN_LINK,
-	FEED_COLUMN_CONTENT,
-	FEED_COLUMN_ATTACHMENTS,
-	FEED_COLUMN_PERSONS,
-	FEED_COLUMN_EXTRAS,
-	FEED_COLUMN_DOWNLOAD_DATE,
-	FEED_COLUMN_UPDATE_DATE,
-	FEED_COLUMN_TIME_TO_LIVE,
-	FEED_COLUMN_HTTP_HEADER_ETAG,
-	FEED_COLUMN_HTTP_HEADER_LAST_MODIFIED,
-	FEED_COLUMN_HTTP_HEADER_EXPIRES,
-};
-
-enum {
 	ITEM_COLUMN_FEED_URL,
 	ITEM_COLUMN_GUID,
 	ITEM_COLUMN_TITLE,
@@ -496,14 +480,14 @@ bool db_init(void);
 bool db_vacuum(void);
 bool exec_database_file_optimization(void);
 void db_stop(void);
-sqlite3_stmt *db_prepare(const char *statement, int size, const char **p_error);
+sqlite3_stmt *db_stmt(const char **p_error, const char *fmt, ...);
+bool db_run(sqlite3_stmt *stmt);
 bool db_transaction_begin(void);
 bool db_transaction_commit(void);
-const char *db_error_string(void);
 int db_bind_string(sqlite3_stmt *stmt, int pos, const struct string *str);
 int db_bind_feed_url(sqlite3_stmt *stmt, int pos, const struct string *str);
-int64_t db_get_date_from_feeds_table(const struct string *url, const char *column, size_t column_len);
-struct string *db_get_string_from_feed_table(const struct string *url, const char *column, size_t column_len);
+int64_t db_get_date_from_feeds_table(const struct string *url, const char *column);
+struct string *db_get_string_from_feed_table(const struct string *url, const char *column);
 void db_update_feed_int64(const struct string *url, const char *column_name, int64_t value, bool only_positive);
 void db_update_feed_string(const struct string *url, const char *column_name, const struct string *value, bool only_nonempty);
 void db_perform_user_edit(const struct wstring *fmt, struct feed_entry **feeds, size_t feeds_count, const struct item_entry *item);

@@ -4,27 +4,12 @@
 bool
 delete_excess_items(struct feed_entry *feed, int64_t limit)
 {
-	char query[300] = "DELETE FROM items WHERE rowid IN "
-		"(SELECT rowid FROM items WHERE feed_url=? ORDER BY publication_date DESC, update_date DESC, download_date DESC, rowid DESC LIMIT -1 OFFSET ?)";
-
-	if (!get_cfg_bool(&feed->cfg, CFG_ITEM_LIMIT_UNREAD)) {
-		strcat(query, " AND unread=0");
-	}
-	if (!get_cfg_bool(&feed->cfg, CFG_ITEM_LIMIT_IMPORTANT)) {
-		strcat(query, " AND important=0");
-	}
-
 	INFO("Deleting excess items...");
-	sqlite3_stmt *s = db_prepare(query, strlen(query) + 1, NULL);
-	if (s == NULL) {
-		FAIL("Failed to prepare an excess items deletion statement!");
-		return false;
-	}
-	db_bind_feed_url(s, 1, feed->url);
-	sqlite3_bind_int64(s, 2, limit);
-	sqlite3_step(s);
-	sqlite3_finalize(s);
-	return true;
+	return db_run(db_stmt(NULL, "DELETE FROM items WHERE rowid IN "
+		"(SELECT rowid FROM items WHERE feed_url=%U ORDER BY publication_date DESC, update_date DESC, download_date DESC, rowid DESC LIMIT -1 OFFSET %l)%s%s",
+		feed->url, limit,
+		get_cfg_bool(&feed->cfg, CFG_ITEM_LIMIT_UNREAD) ? "" : " AND unread=0",
+		get_cfg_bool(&feed->cfg, CFG_ITEM_LIMIT_IMPORTANT) ? "" : " AND important=0"));
 }
 
 static inline bool
@@ -33,7 +18,7 @@ db_insert_item(struct feed_entry *feed, struct getfeed_item *item, int64_t rowid
 	sqlite3_stmt *s;
 
 	if (rowid == -1) {
-		s = db_prepare(
+		s = db_stmt(NULL,
 			"INSERT INTO items("
 				"feed_url,"
 				"guid,"
@@ -47,12 +32,10 @@ db_insert_item(struct feed_entry *feed, struct getfeed_item *item, int64_t rowid
 				"publication_date,"
 				"update_date,"
 				"unread"
-			") VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-			161,
-			NULL
+			") VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
 		);
 	} else {
-		char cmd[200] =
+		s = db_stmt(NULL,
 			"UPDATE items SET "
 				"feed_url=?,"
 				"guid=?,"
@@ -64,14 +47,12 @@ db_insert_item(struct feed_entry *feed, struct getfeed_item *item, int64_t rowid
 				"extras=?,"
 				"download_date=?,"
 				"publication_date=?,"
-				"update_date=?";
-		if (get_cfg_bool(&feed->cfg, CFG_MARK_ITEM_UNREAD_ON_CHANGE)) {
-			strcat(cmd, ",unread=1");
-		}
-		strcat(cmd, " WHERE rowid=?");
-		s = db_prepare(cmd, strlen(cmd) + 1, NULL);
+				"update_date=?%s"
+			" WHERE rowid=?",
+			get_cfg_bool(&feed->cfg, CFG_MARK_ITEM_UNREAD_ON_CHANGE) ? ",unread=1" : ""
+		);
 	}
-	if (s == NULL) {
+	if (!s) {
 		FAIL("Failed to prepare item insertion/update statement!");
 		return false;
 	}
@@ -79,7 +60,7 @@ db_insert_item(struct feed_entry *feed, struct getfeed_item *item, int64_t rowid
 	db_bind_feed_url(s,   1 + ITEM_COLUMN_FEED_URL,         feed->url);
 	db_bind_string(s,     1 + ITEM_COLUMN_GUID,             item->guid);
 	db_bind_string(s,     1 + ITEM_COLUMN_TITLE,            item->title);
-	db_bind_string(s,     1 + ITEM_COLUMN_LINK,             STRING_IS_EMPTY(item->link) && item->guid_is_link == true ? item->guid : item->link);
+	db_bind_string(s,     1 + ITEM_COLUMN_LINK,             STRING_IS_EMPTY(item->link) && item->guid_is_link ? item->guid : item->link);
 	db_bind_string(s,     1 + ITEM_COLUMN_CONTENT,          item->content);
 	db_bind_string(s,     1 + ITEM_COLUMN_ATTACHMENTS,      item->attachments);
 	db_bind_string(s,     1 + ITEM_COLUMN_PERSONS,          item->persons);
@@ -93,19 +74,7 @@ db_insert_item(struct feed_entry *feed, struct getfeed_item *item, int64_t rowid
 		sqlite3_bind_int64(s, 2 + ITEM_COLUMN_UPDATE_DATE, rowid);
 	}
 
-	if (sqlite3_step(s) != SQLITE_DONE) {
-		if (rowid == -1) {
-			FAIL("Item insertion failed: %s", db_error_string());
-		} else {
-			FAIL("Item update failed: %s", db_error_string());
-		}
-		sqlite3_finalize(s);
-		return false;
-	}
-
-	sqlite3_finalize(s);
-
-	return true;
+	return db_run(s);
 }
 
 bool
@@ -127,13 +96,11 @@ insert_item_data(struct feed_entry *feed, struct getfeed_item *item)
 
 	// Before trying to write some item to the database we have to check if this
 	// item is duplicate or not.
-	sqlite3_stmt *s = db_prepare("SELECT rowid,content FROM items WHERE feed_url=? AND guid=? LIMIT 1", 68, NULL);
-	if (s == NULL) {
+	sqlite3_stmt *s = db_stmt(NULL, "SELECT rowid,content FROM items WHERE feed_url=%U AND guid=%S LIMIT 1", feed->url, item->guid);
+	if (!s) {
 		FAIL("Failed to prepare SELECT statement for searching item duplicate by guid!");
 		return false;
 	}
-	db_bind_feed_url(s, 1, feed->url);
-	db_bind_string(s, 2, item->guid);
 
 	int64_t item_rowid = -1;
 	if (sqlite3_step(s) == SQLITE_ROW) {

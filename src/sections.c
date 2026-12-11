@@ -160,7 +160,7 @@ copy_feed_to_global_section(const struct feed_entry *feed)
 	sections[0].feeds[feed_index] = newsraft_calloc(1, sizeof(struct feed_entry));
 
 	if (STRING_IS_EMPTY(feed->name)) {
-		sections[0].feeds[feed_index]->name = db_get_string_from_feed_table(feed->url, "title", 5);
+		sections[0].feeds[feed_index]->name = db_get_string_from_feed_table(feed->url, "title");
 	} else {
 		sections[0].feeds[feed_index]->name = crtss(feed->name);
 	}
@@ -169,10 +169,10 @@ copy_feed_to_global_section(const struct feed_entry *feed)
 	}
 
 	sections[0].feeds[feed_index]->url    = crtss(feed->url);
-	sections[0].feeds[feed_index]->link   = db_get_string_from_feed_table(feed->url, "link", 4);
+	sections[0].feeds[feed_index]->link   = db_get_string_from_feed_table(feed->url, "link");
 	sections[0].feeds[feed_index]->errors = crtes(1);
 
-	sections[0].feeds[feed_index]->update_date = db_get_date_from_feeds_table(feed->url, "update_date", 11);
+	sections[0].feeds[feed_index]->update_date = db_get_date_from_feeds_table(feed->url, "update_date");
 	return sections[0].feeds[feed_index];
 }
 
@@ -213,27 +213,7 @@ refresh_sections_statistics_about_underlying_feeds_unprotected(void)
 bool
 purge_abandoned_feeds(void)
 {
-	if (sections[0].feeds_count == 0) {
-		return true;
-	}
-	char *query = newsraft_malloc(sizeof(char) * (42 + sections[0].feeds_count * 2 + 100));
-	strcpy(query, "DELETE FROM items WHERE feed_url NOT IN (?");
-	for (size_t i = 1; i < sections[0].feeds_count; ++i) {
-		strcat(query, ",?");
-	}
-	strcat(query, ")");
-	sqlite3_stmt *res = db_prepare(query, strlen(query) + 1, NULL);
-	if (res == NULL) {
-		newsraft_free(query);
-		return false;
-	}
-	for (size_t i = 0; i < sections[0].feeds_count; ++i) {
-		db_bind_feed_url(res, i + 1, sections[0].feeds[i]->url);
-	}
-	bool status = sqlite3_step(res) == SQLITE_DONE ? true : false;
-	sqlite3_finalize(res);
-	newsraft_free(query);
-	return status;
+	return sections[0].feeds_count == 0 || db_run(db_stmt(NULL, "DELETE FROM items WHERE feed_url NOT IN (%F)", sections[0].feeds, sections[0].feeds_count));
 }
 
 void

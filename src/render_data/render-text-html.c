@@ -1,5 +1,4 @@
 #include <string.h>
-#include <wctype.h>
 #include "render_data.h"
 
 #define MAX_NESTED_LISTS_DEPTH 10
@@ -65,22 +64,10 @@ struct html_element_renderer {
 static void
 provide_newlines(struct html_render *ctx, size_t count, bool force)
 {
-	if (force == false) {
-		size_t digits_in_the_beginning = 0;
-		if (ctx->line->target->lines_len > 0) {
-			for (size_t i = 0; i < ctx->line->target->lines[ctx->line->target->lines_len - 1].ws->len; ++i) {
-				if (iswdigit(ctx->line->target->lines[ctx->line->target->lines_len - 1].ws->ptr[i])) {
-					digits_in_the_beginning += 1;
-				} else {
-					break;
-				}
-			}
-		}
-		if ((digits_in_the_beginning > 0
-			&& ctx->line->target->lines[ctx->line->target->lines_len - 1].ws->ptr[digits_in_the_beginning] == L'.')
-			|| (ctx->line->target->lines_len > 0
-			&& ctx->line->target->lines[ctx->line->target->lines_len - 1].ws->ptr[0] == L'*'))
-		{
+	if (!force && ctx->line->target->lines_len > 0) {
+		const wchar_t *last_line = ctx->line->target->lines[ctx->line->target->lines_len - 1].ws->ptr;
+		size_t leading_digits = wcsspn(last_line, L"0123456789");
+		if ((leading_digits > 0 && last_line[leading_digits] == L'.') || last_line[0] == L'*') {
 			return; // Ignore beginning of lists
 		}
 	}

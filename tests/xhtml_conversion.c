@@ -36,8 +36,7 @@ newsraft_test(void)
 	threads_stop();
 	curl_stop();
 
-	const char *query = "SELECT content FROM items WHERE guid='https://example.org/shell-programming'";
-	sqlite3_stmt *res = db_prepare(query, strlen(query) + 1, NULL);
+	sqlite3_stmt *res = db_stmt(NULL, "SELECT content FROM items WHERE guid='https://example.org/shell-programming'");
 	NEWSRAFT_ASSERT(res);
 
 	bool status = true;

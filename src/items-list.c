@@ -187,7 +187,7 @@ update_menu_item_list(struct menu_state *ctx, int64_t selected_rowid, bool repor
 	if (!new_items->query) {
 		goto error;
 	}
-	new_items->res = db_prepare(new_items->query->ptr, new_items->query->len + 1, NULL);
+	new_items->res = db_stmt(NULL, "%s", new_items->query->ptr);
 	if (!new_items->res) {
 		fail_status("Can't run items search query! Make sure all item-rule settings are valid SQL conditions.");
 		goto error;

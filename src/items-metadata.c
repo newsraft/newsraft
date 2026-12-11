@@ -20,13 +20,11 @@ block_date(const struct item_entry *item)
 	}
 	struct string *date_entry = crtes(100);
 	struct string *date_str = get_cfg_date(&item->feed[0]->cfg, CFG_ITEM_CONTENT_DATE_FORMAT, item->pub_date == 0 ? item->upd_date : item->pub_date);
-	if (date_str == NULL) goto error;
 	if (item->pub_date > 0 && item->upd_date > 0 && item->pub_date != item->upd_date) {
 		catss(date_entry, date_str);
 		catas(date_entry, " (updated ", 10);
 		free_string(date_str);
 		date_str = get_cfg_date(&item->feed[0]->cfg, CFG_ITEM_CONTENT_DATE_FORMAT, item->upd_date);
-		if (date_str == NULL) goto error;
 		catcs(date_str, ')');
 	}
 	catss(date_entry, date_str);
@@ -34,10 +32,6 @@ block_date(const struct item_entry *item)
 	free_string(date_entry);
 	free_string(date_str);
 	return data;
-error:
-	free_string(date_entry);
-	free_string(date_str);
-	return NULL;
 }
 
 static struct string *

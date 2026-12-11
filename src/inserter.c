@@ -4,14 +4,7 @@
 static bool
 engage_with_not_inserted_feed(struct feed_update_state *data)
 {
-	if (data->is_finished == false
-		&& (data->is_downloaded == true
-		|| data->is_canceled == true
-		|| data->is_failed == true))
-	{
-		return true;
-	}
-	return false;
+	return !data->is_finished && (data->is_downloaded || data->is_canceled || data->is_failed);
 }
 
 void *
@@ -115,7 +108,7 @@ inserter_worker(void *dummy)
 		}
 
 		if (STRING_IS_EMPTY(feed->name)) {
-			struct string *title = db_get_string_from_feed_table(feed->url, "title", 5);
+			struct string *title = db_get_string_from_feed_table(feed->url, "title");
 			if (title != NULL) {
 				inlinefy_string(title);
 				cpyss(&feed->name, title);

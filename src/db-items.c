@@ -4,11 +4,10 @@ sqlite3_stmt *
 db_find_item_by_rowid(int64_t rowid)
 {
 	INFO("Looking for item with rowid %" PRId64 "...", rowid);
-	sqlite3_stmt *res = db_prepare("SELECT * FROM items WHERE rowid=? LIMIT 1", 42, NULL);
-	if (res == NULL) {
+	sqlite3_stmt *res = db_stmt(NULL, "SELECT * FROM items WHERE rowid=%l LIMIT 1", rowid);
+	if (!res) {
 		return NULL;
 	}
-	sqlite3_bind_int64(res, 1, rowid);
 	if (sqlite3_step(res) != SQLITE_ROW) {
 		WARN("Item with rowid %" PRId64 " is not found!", rowid);
 		sqlite3_finalize(res);
@@ -19,50 +18,37 @@ db_find_item_by_rowid(int64_t rowid)
 }
 
 static inline bool
-db_set_item_int(const char *cmd, size_t cmd_len, int value, int64_t rowid)
+db_set_item_int(const char *column, int value, int64_t rowid)
 {
-	INFO("Running \"%s\" with \"%d\" on item \"%" PRId64 "\".", cmd, value, rowid);
-	sqlite3_stmt *res = db_prepare(cmd, cmd_len + 1, NULL);
-	if (res == NULL) {
-		return false;
-	}
-	sqlite3_bind_int(res, 1, value);
-	sqlite3_bind_int64(res, 2, rowid);
-	int status = sqlite3_step(res);
-	sqlite3_finalize(res);
-	return status == SQLITE_DONE;
+	INFO("Setting %s of item %" PRId64 " to %d", column, rowid, value);
+	return db_run(db_stmt(NULL, "UPDATE items SET %s=%d WHERE rowid=%l", column, value, rowid));
 }
 
 bool
 db_mark_item_read(int64_t rowid, bool status)
 {
-	return db_set_item_int("UPDATE items SET unread=? WHERE rowid=?", 39, status ? 0 : 1, rowid);
+	return db_set_item_int("unread", status ? 0 : 1, rowid);
 }
 
 bool
 db_mark_item_important(int64_t rowid, bool status)
 {
-	return db_set_item_int("UPDATE items SET important=? WHERE rowid=?", 42, status ? 1 : 0, rowid);
+	return db_set_item_int("important", status ? 1 : 0, rowid);
 }
 
 int64_t
 db_count_items(struct feed_entry **feeds, size_t feeds_count, bool count_only_unread)
 {
 	int64_t count = 0;
-	struct string *query = crtas("SELECT COUNT(*) FROM items WHERE ", 33);
 	struct string *cond = generate_items_search_condition(feeds, feeds_count);
 	if (feeds_count == 0 || cond == NULL) {
 		goto error;
 	}
-	catss(query, cond);
-	if (count_only_unread) {
-		catas(query, " AND unread=1", 13);
-	}
 	const char *error = "unknown error";
-	sqlite3_stmt *res = db_prepare(query->ptr, query->len + 1, &error);
-	if (res == NULL) {
+	sqlite3_stmt *res = db_stmt(&error, "SELECT COUNT(*) FROM items WHERE %s%s", cond->ptr, count_only_unread ? " AND unread=1" : "");
+	if (!res) {
 		if (feeds_count == 1) {
-			str_appendf((*feeds)->errors, "Failed to prepare statement, %s: %s\n", error, query->ptr);
+			str_appendf((*feeds)->errors, "Failed to prepare statement, %s: %s\n", error, cond->ptr);
 		}
 		goto error;
 	}
@@ -76,7 +62,6 @@ db_count_items(struct feed_entry **feeds, size_t feeds_count, bool count_only_un
 	}
 	sqlite3_finalize(res);
 error:
-	free_string(query);
 	free_string(cond);
 	return count > 0 ? count : 0;
 }
@@ -84,24 +69,5 @@ error:
 bool
 db_change_unread_status_of_all_items_in_feeds(struct feed_entry **feeds, size_t feeds_count, bool unread)
 {
-	if (feeds_count == 0) {
-		return true;
-	}
-	struct string *query = crtas("UPDATE items SET unread=? WHERE feed_url IN (?", 46);
-	for (size_t i = 1; i < feeds_count; ++i) {
-		catas(query, ",?", 2);
-	}
-	catcs(query, ')');
-	sqlite3_stmt *res = db_prepare(query->ptr, query->len + 1, NULL);
-	free_string(query);
-	if (!res) {
-		return false;
-	}
-	sqlite3_bind_int(res, 1, unread);
-	for (size_t i = 0; i < feeds_count; ++i) {
-		db_bind_feed_url(res, i + 2, feeds[i]->url);
-	}
-	bool status = sqlite3_step(res) == SQLITE_DONE ? true : false;
-	sqlite3_finalize(res);
-	return status;
+	return feeds_count == 0 || db_run(db_stmt(NULL, "UPDATE items SET unread=%d WHERE feed_url IN (%F)", (int)unread, feeds, feeds_count));
 }

@@ -63,17 +63,12 @@ cpyss(struct string **dest, const struct string *src)
 void
 catas(struct string *dest, const char *src_ptr, size_t src_len)
 {
-	size_t new_len = dest->len + src_len;
-	if (new_len > dest->lim) {
-		size_t new_lim = new_len * 2 + 67;
-		dest->ptr = newsraft_realloc(dest->ptr, sizeof(char) * (new_lim + 1));
-		dest->lim = new_lim;
-	}
-	if (src_ptr != NULL && src_len > 0) {
+	make_string_fit_more(&dest, src_len);
+	if (src_ptr && src_len > 0) {
 		memcpy(dest->ptr + dest->len, src_ptr, sizeof(char) * src_len);
 	}
-	*(dest->ptr + new_len) = '\0';
-	dest->len = new_len;
+	dest->len += src_len;
+	dest->ptr[dest->len] = '\0';
 }
 
 void

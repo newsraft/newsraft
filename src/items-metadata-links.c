@@ -2,38 +2,42 @@
 #include <curl/curl.h>
 #include "newsraft.h"
 
-static inline int
-convert_bytes_to_human_readable_size_string(char *dest, size_t dest_size, const char *value)
+static inline bool
+add_display_size(struct string *dest, const char *prefix, const char *name, const char *value)
 {
 	float size = -1;
 	if (sscanf(value, "%f", &size) != 1 || size < 0) {
 		FAIL("Failed to convert \"%s\" to size number!", value);
-		return 0;
+		return false;
 	}
 	if (size < 1100) {
-		return snprintf(dest, dest_size, "%.0f bytes", size);
+		str_appendf(dest, "%s%s: %.0f bytes", prefix, name, size);
 	} else if (size < 1100000) {
-		return snprintf(dest, dest_size, "%.1f KB", size / 1000);
+		str_appendf(dest, "%s%s: %.1f KB", prefix, name, size / 1000);
 	} else if (size < 1100000000) {
-		return snprintf(dest, dest_size, "%.1f MB", size / 1000000);
+		str_appendf(dest, "%s%s: %.1f MB", prefix, name, size / 1000000);
+	} else {
+		str_appendf(dest, "%s%s: %.2f GB", prefix, name, size / 1000000000);
 	}
-	return snprintf(dest, dest_size, "%.2f GB", size / 1000000000);
+	return true;
 }
 
-static inline int
-convert_seconds_to_human_readable_duration_string(char *dest, size_t dest_size, const char *value)
+static inline bool
+add_display_duration(struct string *dest, const char *prefix, const char *name, const char *value)
 {
 	float duration = -1;
 	if (sscanf(value, "%f", &duration) != 1 || duration < 0) {
 		FAIL("Failed to convert \"%s\" to duration number!", value);
-		return 0;
+		return false;
 	}
 	if (duration < 90) {
-		return snprintf(dest, dest_size, "%.0f seconds", duration);
+		str_appendf(dest, "%s%s: %.0f seconds", prefix, name, duration);
 	} else if (duration < 4000) {
-		return snprintf(dest, dest_size, "%.1f minutes", duration / 60);
+		str_appendf(dest, "%s%s: %.1f minutes", prefix, name, duration / 60);
+	} else {
+		str_appendf(dest, "%s%s: %.1f hours", prefix, name, duration / 3600);
 	}
-	return snprintf(dest, dest_size, "%.1f hours", duration / 3600);
+	return true;
 }
 
 // See tests/complete_url.c to understand what it takes in and spews out.
@@ -159,45 +163,28 @@ generate_link_list_wstring_for_pager(struct config_context **ctx, const struct l
 	struct wstring *fmt_out = wcrtes(200);
 	struct string *str = crtes(200);
 	const struct wstring *link_fmt = get_cfg_wstring(ctx, CFG_ITEM_CONTENT_LINK_FORMAT);
-#define CONVERT_OUT_SIZE 200
-	char convert_out[CONVERT_OUT_SIZE];
-	int convert_len;
 	for (size_t i = 0; i < links->len; ++i) {
 		if (STRING_IS_EMPTY(links->ptr[i].url)) {
 			continue;
 		}
 		cpyss(&str, links->ptr[i].url);
-		bool parentheses_are_open = false;
+		bool in_parens = false;
 
 		if (!STRING_IS_EMPTY(links->ptr[i].type)) {
 			catas(str, " (type: ", 8);
 			catss(str, links->ptr[i].type);
-			parentheses_are_open = true;
+			in_parens = true;
 		}
 
-		if (!STRING_IS_EMPTY(links->ptr[i].size)
-			&& (strcmp(links->ptr[i].size->ptr, "0") != 0))
-		{
-			convert_len = convert_bytes_to_human_readable_size_string(convert_out, CONVERT_OUT_SIZE, links->ptr[i].size->ptr);
-			if (convert_len > 0 && convert_len < CONVERT_OUT_SIZE) {
-				catas(str, parentheses_are_open ? ", size: " : " (size: ", 8);
-				catas(str, convert_out, convert_len);
-				parentheses_are_open = true;
-			}
+		if (!STRING_IS_EMPTY(links->ptr[i].size) && strcmp(links->ptr[i].size->ptr, "0") != 0) {
+			in_parens |= add_display_size(str, in_parens ? ", " : " (", "size", links->ptr[i].size->ptr);
 		}
 
-		if (!STRING_IS_EMPTY(links->ptr[i].duration)
-			&& (strcmp(links->ptr[i].duration->ptr, "0") != 0))
-		{
-			convert_len = convert_seconds_to_human_readable_duration_string(convert_out, CONVERT_OUT_SIZE, links->ptr[i].duration->ptr);
-			if (convert_len > 0 && convert_len < CONVERT_OUT_SIZE) {
-				catas(str, parentheses_are_open ? ", duration: " : " (duration: ", 12);
-				catas(str, convert_out, convert_len);
-				parentheses_are_open = true;
-			}
+		if (!STRING_IS_EMPTY(links->ptr[i].duration) && strcmp(links->ptr[i].duration->ptr, "0") != 0) {
+			in_parens |= add_display_duration(str, in_parens ? ", " : " (", "duration", links->ptr[i].duration->ptr);
 		}
 
-		if (parentheses_are_open) {
+		if (in_parens) {
 			catcs(str, ')');
 		}
 

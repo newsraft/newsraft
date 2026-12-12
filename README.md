@@ -69,12 +69,12 @@ More details: [doc/build-instructions.md](https://codeberg.org/newsraft/newsraft
 
 <details>
 	<summary>Why it's called Newsraft?</summary>
-	This is a rip-off of <a href="https://www.newsboat.org">Newsboat</a>, replacing "boat" with "raft", which emphasizes a smaller codebase.
+	This is a rip-off of <a href="https://www.newsboat.org">Newsboat</a>, replacing "boat" with "raft" to emphasize a smaller codebase
 </details>
 
 <details>
 	<summary>Why a raccoon in Newsraft's logo?</summary>
-	Because he's <a href="https://www.youtube.com/watch?v=OtrIDFyVt5M">cute</a>, dummy. His name is Malin.
+	Because he's <a href="https://www.youtube.com/watch?v=OtrIDFyVt5M">cute</a>, dummy. His name is Malin
 </details>
 
 <details>
@@ -84,7 +84,9 @@ More details: [doc/build-instructions.md](https://codeberg.org/newsraft/newsraft
 
 <details>
 	<summary>How do I filter out things I don't want to see in my feed?</summary>
-	See <a href="https://newsraft.codeberg.page/#item-rule_(*)">item-rule</a> setting.
+	<pre>http://youtube.com/feeds/videos.xml?channel_id=abc < item-rule link NOT LIKE '%youtube.com/shorts/%'</pre>
+	<pre>http://youtube.com/feeds/videos.xml?channel_id=xyz < item-rule NOT (title LIKE '%(sped up)%' OR title LIKE '%(slowed)%')</pre>
+	More about <code>item-rule</code> in the man page: https://newsraft.codeberg.page
 </details>
 
 <details>
@@ -99,28 +101,28 @@ More details: [doc/build-instructions.md](https://codeberg.org/newsraft/newsraft
 
 <details>
 	<summary>Why some of my feeds are lagging behind the upstream website even after updating?</summary>
-	Some web servers ask Newsraft to withhold content to reduce network load. Newsraft fulfills these web server wishes by default. There are settings to disable Newsraft's respect for web servers and make it a bad boy, if you are that kind of person.
+	Some web servers ask Newsraft to withhold content to reduce network load. Newsraft fulfills these web server wishes by default. There are settings to disable Newsraft's respect for web servers and make it a bad boy, if you are that kind of person
 </details>
 
 <details>
 	<summary>I get a lot of getaddrinfo() thread failed to start errors. What do I do?</summary>
-	Usually it happens because your setup can't handle many concurrent DNS resolves. Try to reduce the value of <code>download-max-connections</code> setting.
+	Usually it happens because your setup can't handle many concurrent DNS resolves (musl is notorious for this). Try reducing value of <code>download-max-connections</code> setting
 </details>
 
 <details>
-	<summary>My database is over 9000 GB now. What do I do?</summary>
+	<summary>What do I do with my +100 GB database?</summary>
 	<ul>
+		<li>Try using <code>newsraft -e purge-abandoned</code> it deletes data for feeds you're no longer subscribed to</li>
 		<li>Set capacity limit on some of your heavy feeds via <a href="https://newsraft.codeberg.page/#item-limit_(*)">item-limit</a> setting</li>
-		<li>Delete cache of feeds you unsubscribed from with <code>newsraft -e purge-abandoned</code></li>
 	</ul>
 </details>
 
 <details>
-	<summary>Where I can find a change log?</summary>
-	See <a href="https://codeberg.org/newsraft/newsraft/src/branch/main/doc/changes.md">doc/changes.md</a> file.
+	<summary>Where's the changelog?</summary>
+	<a href="https://codeberg.org/newsraft/newsraft/src/branch/main/doc/changes.md">doc/changes.md</a>
 </details>
 
 <details>
-	<summary>How is Newsraft licensed?</summary>
-	The license is <a href="https://codeberg.org/newsraft/newsraft/src/branch/main/doc/license.txt">ISC</a> because its name is sweet.
+	<summary>Why ISC license?</summary>
+	It's <a href="https://codeberg.org/newsraft/newsraft/src/branch/main/doc/license.txt">ISC</a> because its text was the shortest I could find at the time
 </details>
